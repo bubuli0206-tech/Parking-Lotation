@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f1419">
+<title>Parking Lotation</title>
+<meta name="description" content="Parking Lotation — 안드로이드 크롬에서 바로 쓰는 3D 촬영 위치 확인·차로 이동 경로·마지막 주차 위치 저장 PWA. 오프라인에서도 동작합니다.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Parking Lotation">
+<meta name="application-name" content="Parking Lotation">
+<meta name="format-detection" content="telephone=no">
+
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-icon" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="34" height="34"><defs><linearGradient id="bi" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#10b981"/></linearGradient></defs><rect x="2" y="2" width="44" height="44" rx="12" fill="#0b141a" stroke="url(#bi)" stroke-width="2.5"/><path d="M10 32 L24 37 L38 32" fill="none" stroke="#22d3ee" stroke-width="2" opacity=".55"/><path d="M10 26 L24 31 L38 26" fill="none" stroke="#10b981" stroke-width="2" opacity=".55"/><path d="M24 8 C19 8 15.5 11.5 15.5 16.2 C15.5 22 24 29 24 29 C24 29 32.5 22 32.5 16.2 C32.5 11.5 29 8 24 8 Z" fill="url(#bi)"/><circle cx="24" cy="16" r="3.2" fill="#0b141a"/></svg>
+    </span>
+    <div class="brand-text">
+      <h1>Parking Lotation</h1>
+      <p>3D 촬영위치 · 마지막 주차 위치</p>
+    </div>
+  </div>
+  <button type="button" class="install-btn" id="installBtn" hidden>앱 설치</button>
+</header>
+
+<div class="hud-strip" aria-live="polite">
+  <span class="hud-pill" id="pillGps">📡 GPS 대기</span>
+  <span class="hud-pill" id="pillHeading">🧭 0°</span>
+  <span class="hud-pill" id="pillFloor">🏢 1F</span>
+  <span class="hud-pill" id="pillPhotos">📸 0</span>
+</div>
+
+<main id="main">
+
+  <!-- ═══════════════ 탭 1: 스캔/이동 ═══════════════ -->
+  <section class="pane on" id="pane-scan" role="tabpanel" aria-label="스캔/이동">
+    <div class="cam-wrap" id="camWrap">
+      <video id="cam" playsinline muted autoplay></video>
+      <div class="cam-placeholder" id="camPlaceholder">
+        <div class="cam-ph-icon">📷</div>
+        <p id="camPlaceholderText">후면 카메라로 현장을 비추며 촬영하세요.<br>아래 버튼으로 카메라를 켭니다.</p>
+        <button type="button" class="btn cyan" id="camToggleBtn">📷 카메라 켜기</button>
+      </div>
+      <div class="cam-hud" id="camHud" hidden>
+        <div class="cam-hud-top">
+          <span class="cam-floor" id="camFloor">1F</span>
+          <span id="camCoords">x 0.0 · z 0.0</span>
+        </div>
+        <div class="crosshair" aria-hidden="true"></div>
+        <div class="cam-hud-bottom">
+          <span id="camHeading">0° 북</span>
+          <span id="camAcc"></span>
+        </div>
+      </div>
+      <div class="shutter-flash" id="shutterFlash" aria-hidden="true"></div>
+      <button type="button" class="cam-stop-btn" id="camStopBtn" hidden>⏹ 카메라 끄기</button>
+    </div>
+
+    <div class="scan-bar">
+      <button type="button" class="shutter-btn" id="shutterBtn" aria-label="수동 촬영">
+        <span class="shutter-ring"><span class="shutter-core"></span></span>
+        <span class="shutter-label">촬영</span>
+      </button>
+      <div class="auto-box">
+        <label for="autoMode">자동 연속 캡처</label>
+        <select id="autoMode" class="select">
+          <option value="off">꺼짐</option>
+          <option value="2s">2초 간격</option>
+          <option value="1.5m">1.5m 이동 간격</option>
+          <option value="both">2초 + 1.5m</option>
+        </select>
+        <span class="auto-status" id="autoStatus">대기</span>
+      </div>
+    </div>
+
+    <div class="thumb-strip" id="thumbStrip">
+      <div class="thumb-empty">촬영한 사진이 여기에 쌓입니다.</div>
+    </div>
+
+    <div class="card">
+      <h2>이동 추적 <small>GPS · 실내 센서 · 수동 보정</small></h2>
+      <div class="btn-row">
+        <button type="button" class="btn cyan" id="gpsBtn">📡 GPS 추적 시작</button>
+        <button type="button" class="btn" id="sensorPermBtn">🧭 센서 권한</button>
+        <button type="button" class="btn" id="walkBtn">🏃 걸음 추적</button>
+      </div>
+      <p class="hint" id="trackStatus">GPS 추적을 시작하면 최초 위치가 원점(x0, z0)이 되고, 이후 이동을 미터 단위 3D 좌표로 기록합니다.</p>
+
+      <div class="floor-label">층수 선택 <span class="floor-label-sub">지하 B5 ~ 3F (층당 3.2m)</span></div>
+      <div class="floor-row" data-floor-select></div>
+
+      <div class="pad-label">실내 방향 · 전진 보정</div>
+      <div class="pad" role="group" aria-label="실내 이동 패드">
+        <button type="button" class="pad-btn small" id="padTurnL" title="왼쪽으로 15° 회전">↺</button>
+        <button type="button" class="pad-btn fwd" id="padFwd">▲<span>전진</span></button>
+        <button type="button" class="pad-btn small" id="padTurnR" title="오른쪽으로 15° 회전">↻</button>
+        <button type="button" class="pad-btn" id="padLeft">◀<span>좌</span></button>
+        <div class="pad-center" aria-hidden="true"><span id="padHeading">0°</span></div>
+        <button type="button" class="pad-btn" id="padRight">▶<span>우</span></button>
+        <div class="pad-spacer"></div>
+        <button type="button" class="pad-btn back" id="padBack">▼<span>후진</span></button>
+        <div class="pad-spacer"></div>
+      </div>
+      <p class="hint">버튼을 누르거나 길게 누르면 0.8m씩 이동하며 경로를 이어 기록합니다. 지하에서는 나침반 방향을 기준으로 전진합니다.</p>
+    </div>
+
+    <button type="button" class="park-cta" id="saveParkingBtnScan">
+      <span class="park-cta-icon">🚗</span>
+      <span class="park-cta-text"><b>마지막 주차 위치 저장</b><small>현재 경로·층수·촬영 프레임을 주차 위치로 확정</small></span>
+    </button>
+  </section>
+
+  <!-- ═══════════════ 탭 2: 3D 뷰어 ═══════════════ -->
+  <section class="pane" id="pane-viewer" role="tabpanel" aria-label="3D 뷰어">
+    <div class="viewer-stage" id="viewerStage">
+      <canvas id="viewerCanvas" aria-label="3D 공간 뷰어"></canvas>
+      <div class="viewer-empty" id="viewerEmpty" hidden>
+        <p>아직 경로나 촬영 위치가 없습니다.</p>
+        <p class="hint">스캔/이동 탭에서 GPS 또는 실내 이동으로 경로를 만들고 사진을 찍으면 3D 공간에 표시됩니다.</p>
+      </div>
+      <div class="viewer-tools">
+        <button type="button" class="vt-btn" id="viewTop">탑뷰</button>
+        <button type="button" class="vt-btn" id="viewIso">입체뷰</button>
+        <button type="button" class="vt-btn" id="viewFit">맞춤</button>
+      </div>
+      <div class="viewer-zoom">
+        <button type="button" class="vz-btn" id="zoomIn" aria-label="확대">＋</button>
+        <button type="button" class="vz-btn" id="zoomOut" aria-label="축소">−</button>
+      </div>
+      <div class="viewer-legend">
+        <span class="legend-item"><i class="dot path"></i>이동 경로</span>
+        <span class="legend-item"><i class="dot photo"></i>촬영 위치·시선</span>
+        <span class="legend-item"><i class="dot park"></i>마지막 주차</span>
+        <span class="legend-item"><i class="dot cur"></i>현재 위치</span>
+      </div>
+    </div>
+    <p class="viewer-info" id="viewerInfo">드래그로 회전 · 핀치/버튼으로 줌 · 사진 핀을 탭하면 그 위치의 사진이 열립니다.</p>
+    <p class="hint center">빈 곳을 드래그하면 3D 궤도 회전, 두 손가락으로 핀치 줌입니다.</p>
+  </section>
+
+  <!-- ═══════════════ 탭 3: 내 차 찾기 ═══════════════ -->
+  <section class="pane" id="pane-find" role="tabpanel" aria-label="내 차 찾기">
+    <div class="card empty-card" id="findNoParking">
+      <div class="empty-icon">🅿️</div>
+      <h2>저장된 주차 위치가 없습니다</h2>
+      <p class="hint">스캔/이동 탭에서 <b>🚗 마지막 주차 위치 저장</b>을 누르면 여기서 남은 거리와 방향을 안내합니다.</p>
+    </div>
+
+    <div id="findContent" hidden>
+      <div class="find-hero">
+        <div class="arrow-wrap" id="arrowWrap">
+          <div class="arrow-ring"></div>
+          <div class="compass-n">N</div>
+          <div class="arrow-needle" id="findArrow" aria-hidden="true">
+            <svg viewBox="0 0 100 100" width="100%" height="100%">
+              <polygon points="50,8 76,82 50,66 24,82" fill="#22d3ee"/>
+              <polygon points="50,8 76,82 50,66" fill="#10b981" opacity=".85"/>
+            </svg>
+          </div>
+          <div class="arrow-self">내 진행방향</div>
+        </div>
+        <div class="find-readout">
+          <div class="find-dist"><b id="findDist">0.0</b><span>m</span></div>
+          <div class="find-floor" id="findFloorDiff">—</div>
+          <div class="find-sub" id="findSub">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>현재 위치 추적</h2>
+        <div class="btn-row">
+          <button type="button" class="btn cyan" id="findGpsBtn">📡 GPS 추적 시작</button>
+          <button type="button" class="btn" id="findWalkBtn">🏃 걸음 추적</button>
+          <button type="button" class="btn" id="findSensorBtn">🧭 센서 권한</button>
+        </div>
+        <div class="floor-row" data-floor-select></div>
+        <div class="meta-grid" id="findMyMeta"></div>
+      </div>
+
+      <div class="card">
+        <h2>마지막 주차 위치</h2>
+        <div class="meta-grid" id="findParkingMeta"></div>
+        <div class="map-links" id="mapLinks"></div>
+        <p class="hint" id="mapHint"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>PC 3D 복원용 내보내기 <small>COLMAP · Nerfstudio 등</small></h2>
+      <p class="hint">촬영 사진의 3D 위치(x, y, z)·방향(heading)·층수·GPS와 카메라 내부 파라미터를 JSON으로 내려받습니다.</p>
+      <div class="btn-row">
+        <button type="button" class="btn" id="exportPosesBtn">🧾 poses.json</button>
+        <button type="button" class="btn cyan" id="exportBundleBtn">📦 사진 + poses 번들</button>
+      </div>
+      <p class="hint" id="exportInfo">—</p>
+    </div>
+  </section>
+
+  <!-- ═══════════════ 탭 4: 주차 ═══════════════ -->
+  <section class="pane" id="pane-park" role="tabpanel" aria-label="주차">
+    <button type="button" class="park-cta big" id="saveParkingBtnBig">
+      <span class="park-cta-icon">🚗</span>
+      <span class="park-cta-text"><b>마지막 주차 위치 저장</b><small>현재까지의 이동 경로·촬영 프레임·층수·기둥 메모를 확정 저장</small></span>
+    </button>
+
+    <div class="card" id="lastParkingCard">
+      <h2>현재 마지막 주차 위치</h2>
+      <div id="lastParkingBody" class="hint">아직 저장된 주차 위치가 없습니다.</div>
+    </div>
+
+    <div class="card">
+      <h2>주차 기록 이력 <small>최대 10건 · 복원 가능</small></h2>
+      <div id="historyList"><p class="hint">저장한 주차 기록이 없습니다.</p></div>
+    </div>
+
+    <div class="card">
+      <h2>현재 세션</h2>
+      <div class="meta-grid" id="sessionMeta"></div>
+      <div class="btn-row">
+        <button type="button" class="btn" id="resetPathBtn">🔄 현재 경로만 비우기</button>
+      </div>
+      <p class="hint">사진과 저장된 주차 기록은 그대로 유지되고 이동 경로만 초기화됩니다.</p>
+    </div>
+  </section>
+
+</main>
+
+<!-- ═══════════════ 하단 탭 바 ═══════════════ -->
+<nav class="tabbar" role="tablist" aria-label="Parking Lotation 메뉴">
+  <button type="button" class="tab-btn on" data-tab="scan" role="tab" aria-selected="true"><span class="ti">📸</span><span>스캔/이동</span></button>
+  <button type="button" class="tab-btn" data-tab="viewer" role="tab" aria-selected="false"><span class="ti">🧊</span><span>3D 뷰어</span></button>
+  <button type="button" class="tab-btn" data-tab="find" role="tab" aria-selected="false"><span class="ti">🧭</span><span>내 차 찾기</span></button>
+  <button type="button" class="tab-btn" data-tab="park" role="tab" aria-selected="false"><span class="ti">🚗</span><span>주차</span></button>
+</nav>
+
+<!-- ═══════════════ 주차 저장 모달 ═══════════════ -->
+<div class="modal" id="parkModal" hidden role="dialog" aria-modal="true" aria-labelledby="parkModalTitle">
+  <div class="modal-backdrop" data-close="parkModal"></div>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="parkModalTitle">🚗 마지막 주차 위치 저장</h3>
+      <button type="button" class="close-btn" data-close="parkModal" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="meta-grid" id="parkPreview"></div>
+      <label class="field-label" for="parkNote">기둥 번호 · 위치 메모</label>
+      <input type="text" id="parkNote" class="text-input" maxlength="120" placeholder="예: B2 / 기둥 14번 / 엘리베이터 옆" autocomplete="off">
+      <p class="hint">지금까지의 이동 경로와 촬영 위치·프레임을 이 지점 기준으로 함께 저장합니다.</p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close="parkModal">취소</button>
+      <button type="button" class="btn amber" id="confirmParkBtn">🚗 여기에 주차 저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ 사진 상세 모달 ═══════════════ -->
+<div class="modal" id="photoModal" hidden role="dialog" aria-modal="true" aria-labelledby="photoModalTitle">
+  <div class="modal-backdrop" data-close="photoModal"></div>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="photoModalTitle">촬영 위치</h3>
+      <button type="button" class="close-btn" data-close="photoModal" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <img id="pmImg" class="pm-img" alt="촬영한 현장 사진">
+      <div class="meta-grid" id="pmMeta"></div>
+      <label class="field-label" for="pmNote">메모</label>
+      <input type="text" id="pmNote" class="text-input" maxlength="120" placeholder="예: 3번 룸 앞 소화전" autocomplete="off">
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn danger" id="pmDelete">삭제</button>
+      <button type="button" class="btn cyan" id="pmSaveNote">메모 저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="./js/core.js"></script>
+<script src="./js/viewer3d.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
